@@ -33,11 +33,19 @@ builder.Services.AddCors(options =>
 // The signing key comes from configuration: appsettings.Development.json locally,
 // the environment variable Jwt__Key in Render.
 var jwtKey = builder.Configuration["Jwt:Key"];
-if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+byte[] keyBytes;
+if (string.IsNullOrWhiteSpace(jwtKey))
 {
-    throw new InvalidOperationException("Jwt:Key is missing or shorter than 32 characters. Set the Jwt__Key environment variable.");
+    // No key configured: use a random key for this run (users log in again after a restart).
+    keyBytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+    Console.WriteLine("WARNING: Jwt:Key is not set - using a random key. Set the Jwt__Key environment variable.");
 }
-var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+else
+{
+    // Any length works: SHA-256 turns the configured value into a 256-bit key.
+    keyBytes = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(jwtKey.Trim()));
+}
+var signingKey = new SymmetricSecurityKey(keyBytes);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
